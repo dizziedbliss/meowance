@@ -8,6 +8,12 @@ export type Post = {
 
 export const posts: Post[] = [
   {
+    when: "3 dec",
+    title: "Hall ticketsss",
+    body: "u dont need to waste ur time giving worthless feedback or shi on main portal, just yoink it from here :3",
+    sign: "Max!!",
+  },
+  {
     when: "18 nov",
     title: "Buggsss",
     body: "fixed all of em and also CONTRIBUTIONS ARE OPENNNN!! u can contribute to shi over github, i'll review n accept PR, Max out!",
