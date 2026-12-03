@@ -94,6 +94,7 @@ export function wire(s: Stored | null, list: Extra[]): string[] {
 export function merge(prev: Stored | null, next: Attendance, asked: Extra[], now: number): Stored {
   const same = prev?.a.student.usn === next.student.usn ? prev : null;
   const a: Attendance = { student: next.student, courses: next.courses };
+  if (next.hallTicket) a.hallTicket = next.hallTicket; // from the fresh dashboard only: gone once the portal drops it
   const out: Stored = { at: now, a, got: { ...same?.got }, basis: { ...same?.basis }, failed: { ...same?.failed } };
   if (same) {
     for (const f of ["timetable", "calendar", "exams"] as const) if (same.a[f] !== undefined) set(a, f, same.a[f]);

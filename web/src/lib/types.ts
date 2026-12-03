@@ -78,6 +78,8 @@ export type Attendance = {
   calendar?: Calendar | null;
   history?: Record<string, CourseHistory | null>;
   exams?: ExamHistory | null;
+  hallTicket?: { sem: string }; // only while the portal offers one
+  hallTicketFile?: string | null; // base64 PDF, only in the reply that asked; never cached
 };
 
 export type ApiErrorCode =

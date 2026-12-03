@@ -28,7 +28,7 @@ type Fetcher interface {
 
 // Request is the JSON body: dob is DDMMYYYY, matching how students type it.
 // Extras names the pages wanted besides the dashboard: "timetable", "calendar",
-// "exams", and per course "history:<code>" (class by class; "history:all" for
+// "exams", "hallticket" (the PDF), and per course "history:<code>" (class by class; "history:all" for
 // every course, used at login). "history:<code>@<attended>/<conducted>" says the
 // browser has that course's page for those counts: it's skipped if they still hold.
 type Request struct {
@@ -79,6 +79,16 @@ type Response struct {
 	// Exams is every past semester's results: left out when not asked for,
 	// null when it couldn't be fetched.
 	Exams json.RawMessage `json:"exams,omitempty"`
+	// HallTicket is there only while the portal offers one.
+	HallTicket *HallTicket `json:"hallTicket,omitempty"`
+	// HallTicketFile is the PDF as base64: left out when not asked for, null
+	// when there is none or it couldn't be fetched.
+	HallTicketFile json.RawMessage `json:"hallTicketFile,omitempty"`
+}
+
+// HallTicket says which semester's hall ticket can be downloaded.
+type HallTicket struct {
+	Sem string `json:"sem"`
 }
 
 // Error codes the UI maps to messages.
@@ -233,6 +243,8 @@ func validate(req Request, now time.Time) (string, time.Time, portal.Extras, boo
 			want.Calendar = true
 		case e == "exams":
 			want.Exams = true
+		case e == "hallticket":
+			want.HallTicket = true
 		case e == "history:all":
 			want.AllHistory = true
 		case perCourse && reCourseCode.MatchString(code) && kind == "history":
@@ -274,6 +286,12 @@ func Build(snap *portal.Snapshot, usn string) Response {
 	}
 	if snap.Asked.Exams {
 		out.Exams = mustJSON(snap.Exams)
+	}
+	if d.HallTicket != nil {
+		out.HallTicket = &HallTicket{Sem: d.HallTicket.Sem}
+	}
+	if snap.Asked.HallTicket {
+		out.HallTicketFile = mustJSON(snap.HallTicket) // []byte marshals as base64, nil as null
 	}
 	if len(snap.Asked.History) > 0 { // skipped (unchanged) courses are simply absent
 		out.History = snap.History

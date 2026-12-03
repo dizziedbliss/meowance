@@ -6,6 +6,7 @@ import { byPercent } from "../lib/verdict";
 import { Contribute } from "./Contribute";
 import { CourseRow } from "./CourseRow";
 import { FeedbackBox } from "./FeedbackBox";
+import { HallTicket } from "./HallTicket";
 import { HistoryPanel } from "./HistoryPanel";
 import { Slab } from "./Slab";
 
@@ -38,6 +39,7 @@ export function Dashboard({ data, open, onOpen, loading }: Props) {
     );
   return (
     <>
+      {data.hallTicket && <HallTicket sem={data.hallTicket.sem} />}
       {worst && <Slab course={worst} {...row(worst)} open={open === worst.code} onToggle={toggle(worst.code)} />}
       {worst && panel(worst.code)}
 

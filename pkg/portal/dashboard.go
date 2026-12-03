@@ -51,6 +51,8 @@ type Dashboard struct {
 	Section     string   `json:"section"`     // "A"
 	LastUpdated string   `json:"lastUpdated"` // "08/11/2026" — freshness, surfaced to the user
 	Courses     []Course `json:"courses"`
+	// HallTicket is nil unless the portal is offering one (exam time).
+	HallTicket *HallTicket `json:"-"`
 }
 
 var (
@@ -97,6 +99,8 @@ func ParseDashboard(html string) (*Dashboard, error) {
 	if m := reUpdated.FindStringSubmatch(html); m != nil {
 		d.LastUpdated = strings.TrimSpace(m[1])
 	}
+
+	d.HallTicket = parseHallTicket(html)
 
 	details := detailsByCode(html)
 

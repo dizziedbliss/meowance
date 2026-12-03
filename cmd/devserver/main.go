@@ -54,6 +54,9 @@ func (f fixture) Fetch(ctx context.Context, usn string, dob time.Time, want port
 	if want.Exams {
 		s.Exams, _ = portal.ParseExamHistory(f.examHistory)
 	}
+	if want.HallTicket && d.HallTicket != nil {
+		s.HallTicket = []byte("%PDF-1.4\n% mock hall ticket\n")
+	}
 	courses := map[string]portal.Course{}
 	for _, c := range d.Courses {
 		courses[c.Code] = c
