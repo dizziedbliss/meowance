@@ -104,6 +104,7 @@ func (c *Client) Proxied() bool { return c.proxy != nil }
 // logins need neither.
 type Extras struct {
 	Timetable, Calendar, Exams bool
+	HallTicket                 bool     // the PDF itself; only when the student asks for it
 	History                    []string // course codes whose class-by-class attendance is wanted
 	// Have is the attended/conducted counts ("20/25") the browser's cached copy of
 	// a course's history reflects. When the fresh dashboard shows the same counts
@@ -142,6 +143,8 @@ type Snapshot struct {
 	History map[string]*CourseHistory
 	// Exams is every past semester's results, or nil if it couldn't be fetched.
 	Exams *ExamHistory
+	// HallTicket is the hall ticket PDF, or nil if there is none or it didn't come.
+	HallTicket []byte
 }
 
 // setHeaders makes a request look like the browser the User-Agent claims to be.
@@ -330,6 +333,13 @@ func (c *Client) fetchOnce(ctx context.Context, usn string, dob time.Time, want 
 				snap.Exams = x
 			}
 			c.logf("exam history: %d bytes, parsed %t", len(p), err == nil)
+		})
+	}
+	if want.HallTicket && d.HallTicket != nil {
+		wg.Go(func() {
+			slot <- struct{}{}
+			defer func() { <-slot }()
+			snap.HallTicket = c.hallTicketFile(ctx, hc, d.HallTicket, dashURL)
 		})
 	}
 	courses := map[string]Course{}

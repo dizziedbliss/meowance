@@ -47,7 +47,7 @@ Full plan & confirmed portal facts: `~/.claude/plans/meowance-attendance-portal.
 - **`pkg/attend`**: pure bunk math over attended/conducted: `Recover` (classes in a row to reach a
   target), `CanBunk` (classes you can miss and stay at/above it). The math lives only here.
 - **`pkg/api`**: `POST /api/attendance` `{usn, dob: DDMMYYYY, extras?: ["timetable","calendar","exams",
-  "history:all","history:<code>","history:<code>@<attended>/<conducted>"]}` → `{student, courses,
+  "history:all","history:<code>","history:<code>@<attended>/<conducted>", "hallticket"]}` → `{student, courses,
   timetable?, calendar?, exams?, history?}`. The `@counts` form says the browser has that course's class
   list for those counts: if the fresh dashboard shows the same, the page isn't fetched and the course
   is left out of `history` with `need75`, `need85`, `skip85` and
@@ -55,6 +55,11 @@ Full plan & confirmed portal facts: `~/.claude/plans/meowance-attendance-portal.
   `null`. The dashboard always comes back (the login lands on it). Validates MCE USNs (`4MC…`) and real dates. Error codes:
   `bad_input` 400, `bad_login` 401, `portal_down`/`portal_changed`/`portal_blocked` (portal 403s our
   IP) 502. `Cache-Control: no-store`.
+- **Hall ticket** (`pkg/portal/hallticket.go`): the dashboard prints a `hallticket<sem>` form only around
+  exams; then the reply has `hallTicket: {sem}` and the web shows a download row. The `hallticket` extra
+  posts that form and returns `hallTicketFile` (base64 PDF, max 3 MB, never cached). The portal answers
+  that POST with a PDF (Max, 2026-12-03); anything else, or over 3 MB, counts as a failure (check the
+  `hall ticket:` log).
 - **`api/attendance.go`**: the Vercel Go function; just wraps `pkg/api` with the real client.
 - **`api/feedback/index.go`** (own folder: two `Handler`s can't share a Go package): `POST
   /api/feedback {usn, message}` emails Max through Resend (`pkg/api/feedback.go`, plain text, stdlib
