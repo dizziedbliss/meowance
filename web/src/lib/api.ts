@@ -19,6 +19,12 @@ export const errorCopy: Record<ApiErrorCode, string> = {
   portal_blocked: "oops, they're blocking us, please wait until we fix ts",
 };
 
+/** Failures where the portal itself is likely fine, so sending them there helps. */
+const ourFaults: ApiErrorCode[] = ["our_side", "portal_blocked", "portal_changed", "internal"];
+
+/** How many of those have happened in a row, after one more failure. */
+export const countOurFails = (soFar: number, code: ApiErrorCode) => (ourFaults.includes(code) ? soFar + 1 : 0);
+
 /**
  * Logs in and returns the dashboard, plus the extras asked for (left out of the
  * reply otherwise). extras are as sent: cache.ts `wire` adds the counts a cached
