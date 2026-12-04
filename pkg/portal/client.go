@@ -25,6 +25,9 @@ const DefaultBaseURL = "https://mceparents.contineo.in/parents/index.php"
 // errLoginSent marks a failure after the login POST went out: never retried.
 var errLoginSent = errors.New("after the login was sent")
 
+// errNoAnswer marks a request nothing came back from, so either end could be at fault.
+var errNoAnswer = errors.New("no answer")
+
 // Errors a caller can tell apart to show the right message.
 var (
 	// ErrBadLogin: the portal rejected the USN + date of birth.
@@ -33,6 +36,8 @@ var (
 	ErrPortalDown = errors.New("portal: unreachable")
 	// ErrPortalChanged: the portal answered but its markup isn't what we parse.
 	ErrPortalChanged = errors.New("portal: page layout changed")
+	// ErrOurSide: the portal answers, but not through our proxy.
+	ErrOurSide = errors.New("portal: up, but our proxy can't reach it")
 	// ErrForbidden: the portal (or its firewall) answered 403: it's blocking our IP.
 	ErrForbidden = errors.New("portal: access forbidden")
 )
@@ -67,8 +72,9 @@ type Client struct {
 	// (log.Printf is).
 	Logf func(format string, args ...any)
 
-	proxy     *proxySession // nil: direct connection
-	calendars calendarCache // per warm instance; see calcache.go
+	proxy     *proxySession     // nil: direct connection
+	direct    http.RoundTripper // skips the proxy, only to ask whether the portal is up
+	calendars calendarCache     // per warm instance; see calcache.go
 }
 
 func (c *Client) logf(format string, args ...any) {
@@ -93,7 +99,43 @@ func NewClient() *Client {
 
 func (c *Client) useProxy(p *proxySession) {
 	c.proxy = p
+	p.logf = c.logf
 	c.Transport = p.transport()
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	tr.DisableKeepAlives = true
+	c.direct = tr
+}
+
+// probeTimeout fits between the handler's 50s fetch budget and Vercel's 60s cap.
+const probeTimeout = 5 * time.Second
+
+// blame decides whose fault a failed login was. A request nothing answered went
+// through the proxy, so ask the portal directly (no cookies, no credentials):
+// any reply but a server error, a 403 included, means it's up and the fault is ours.
+func (c *Client) blame(ctx context.Context, err error) error {
+	if c.proxy == nil || !errors.Is(err, errNoAnswer) {
+		return err
+	}
+	// not ctx's deadline: a login that ran out of time still deserves an answer
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), probeTimeout)
+	defer cancel()
+	req, rerr := http.NewRequestWithContext(pctx, http.MethodGet, c.BaseURL, nil)
+	if rerr != nil {
+		return err
+	}
+	setHeaders(req)
+	resp, rerr := c.direct.RoundTrip(req)
+	if rerr != nil {
+		c.logf("portal check: no direct answer either (%s)", netKind(rerr))
+		return err
+	}
+	resp.Body.Close()
+	c.logf("portal check: direct status %d", resp.StatusCode)
+	if resp.StatusCode >= 500 {
+		return err
+	}
+	return fmt.Errorf("%w (%v)", ErrOurSide, err) // %v: it must no longer match ErrPortalDown
 }
 
 // Proxied reports whether requests go through the residential proxy.
@@ -165,7 +207,7 @@ func (c *Client) Fetch(ctx context.Context, usn string, dob time.Time, want Extr
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, ErrPortalDown
+				return nil, c.blame(ctx, err)
 			case <-time.After(c.Backoff):
 			}
 		}
@@ -189,13 +231,13 @@ func (c *Client) Fetch(ctx context.Context, usn string, dob time.Time, want Extr
 		case errors.Is(err, errLoginSent):
 			// The portal may have seen this birthday already. Sending it again could
 			// count as more wrong tries on its side than our guard counted.
-			return nil, err
+			return nil, c.blame(ctx, err)
 		case errors.Is(err, ErrPortalDown):
 		default:
 			return s, err // success, bad login, or changed markup: retrying won't help
 		}
 	}
-	return nil, err
+	return nil, c.blame(ctx, err)
 }
 
 func (c *Client) fetchOnce(ctx context.Context, usn string, dob time.Time, want Extras) (*Snapshot, error) {
@@ -205,7 +247,7 @@ func (c *Client) fetchOnce(ctx context.Context, usn string, dob time.Time, want 
 	// 1. Login page: session cookie + CSRF token.
 	page, err := c.get(ctx, hc, c.BaseURL, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("login page: %w", err)
 	}
 	tok := reToken.FindStringSubmatch(page)
 	if tok == nil {
@@ -241,12 +283,12 @@ func (c *Client) fetchOnce(ctx context.Context, usn string, dob time.Time, want 
 	req.Header.Set("Referer", c.BaseURL)
 	resp, err := hc.Do(req) // follows the 303s to the dashboard, cookies included
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w: %s", ErrPortalDown, errLoginSent, netKind(err))
+		return nil, fmt.Errorf("sending login: %w: %w: %w: %s", ErrPortalDown, errLoginSent, errNoAnswer, netKind(err))
 	}
 	dashURL := resp.Request.URL.String() // final, signed dashboard URL: the Referer for later pages
 	body, err := readBody(resp)
 	if errors.Is(err, ErrPortalDown) {
-		return nil, fmt.Errorf("%w: %w", errLoginSent, err)
+		return nil, fmt.Errorf("reading dashboard: %w: %w", errLoginSent, err)
 	}
 	if err != nil {
 		return nil, err
@@ -426,7 +468,7 @@ func (c *Client) get(ctx context.Context, hc *http.Client, u, referer string) (s
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", ErrPortalDown, netKind(err))
+		return "", fmt.Errorf("%w: %w: %s", ErrPortalDown, errNoAnswer, netKind(err))
 	}
 	return readBody(resp)
 }
@@ -469,7 +511,7 @@ func readBody(resp *http.Response) (string, error) {
 		return "", fmt.Errorf("%w: status %d, title %q", ErrPortalChanged, resp.StatusCode, pageTitle(body))
 	}
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", ErrPortalDown, netKind(err))
+		return "", fmt.Errorf("%w: %w: %s", ErrPortalDown, errNoAnswer, netKind(err))
 	}
 	return string(body), nil
 }

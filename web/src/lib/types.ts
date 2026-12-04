@@ -90,4 +90,5 @@ export type ApiErrorCode =
   | "portal_changed"
   | "internal"
   | "network"
-  | "portal_blocked";
+  | "portal_blocked"
+  | "our_side";

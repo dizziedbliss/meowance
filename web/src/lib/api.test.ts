@@ -17,7 +17,7 @@ describe("fetchAttendance", () => {
     expect(f).toHaveBeenCalledWith("/api/attendance", expect.objectContaining({ method: "POST", body: '{"usn":"4MC00AA000","dob":"15082004"}' }));
   });
   it("maps every server error code to its copy", async () => {
-    for (const code of ["bad_login", "too_many_tries", "portal_down", "portal_blocked", "portal_changed"] as const) {
+    for (const code of ["bad_login", "too_many_tries", "portal_down", "portal_blocked", "portal_changed", "our_side"] as const) {
       reply(502, { error: code });
       expect(await codeOf(fetchAttendance("4MC00AA000", "15082004"))).toBe(code);
       expect(errorCopy[code]).toBeTruthy();

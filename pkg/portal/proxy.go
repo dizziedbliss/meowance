@@ -23,6 +23,7 @@ const (
 // proxySession is a rotatable sticky session on the residential proxy.
 type proxySession struct {
 	user, pass, addr string
+	logf             func(format string, args ...any)
 
 	mu sync.Mutex
 	id string
@@ -86,6 +87,13 @@ func (p *proxySession) transport() *http.Transport {
 		IdleConnTimeout:       30 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
+		// a refused tunnel (bad password, out of traffic) is otherwise just "network error"
+		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, res *http.Response) error {
+			if res.StatusCode != http.StatusOK && p.logf != nil {
+				p.logf("proxy: refused the tunnel, status %d", res.StatusCode)
+			}
+			return nil
+		},
 	}
 	p.mu.Lock()
 	p.tr = tr
