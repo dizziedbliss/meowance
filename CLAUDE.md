@@ -53,7 +53,8 @@ Full plan & confirmed portal facts: `~/.claude/plans/meowance-attendance-portal.
   is left out of `history` with `need75`, `need85`, `skip85` and
   `cie`/`cieTotal`/`cieMax` per course. An extra not asked for is left out; asked but failed is
   `null`. The dashboard always comes back (the login lands on it). Validates MCE USNs (`4MC…`) and real dates. Error codes:
-  `bad_input` 400, `bad_login` 401, `portal_down`/`portal_changed`/`portal_blocked` (portal 403s our
+  `bad_input` 400, `bad_login` 401, `our_side` 502 (a proxied request got no
+  answer, but a direct, credential-free check says the portal is up), `portal_down`/`portal_changed`/`portal_blocked` (portal 403s our
   IP) 502. `Cache-Control: no-store`.
 - **Hall ticket** (`pkg/portal/hallticket.go`): the dashboard prints a `hallticket<sem>` form only around
   exams; then the reply has `hallTicket: {sem}` and the web shows a download row. The `hallticket` extra

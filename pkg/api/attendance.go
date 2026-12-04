@@ -99,6 +99,7 @@ const (
 	CodePortalChanged = "portal_changed"
 	CodeTooManyTries  = "too_many_tries"
 	CodePortalBlocked = "portal_blocked"
+	CodeOurSide       = "our_side"
 	CodeInternal      = "internal"
 
 	// notes sharing
@@ -207,6 +208,8 @@ func portalLogin(r *http.Request, f Fetcher, lim *limiter, usn string, dob time.
 	switch {
 	case err == nil:
 		return snap, nil
+	case errors.Is(err, portal.ErrOurSide):
+		return nil, &loginFail{http.StatusBadGateway, CodeOurSide, 0}
 	case errors.Is(err, portal.ErrPortalDown):
 		return nil, &loginFail{http.StatusBadGateway, CodePortalDown, 0}
 	case errors.Is(err, portal.ErrForbidden):

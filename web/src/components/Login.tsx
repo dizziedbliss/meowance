@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { posts } from "../data/board";
-import { ApiError, dobOk, errorCopy, fetchAttendance, usnOk } from "../lib/api";
+import { ApiError, countOurFails, dobOk, errorCopy, fetchAttendance, usnOk } from "../lib/api";
 import { portalAsleep } from "../lib/dates";
 import { type Extra, merge, type Stored } from "../lib/cache";
 import { saveCreds, saveData } from "../lib/vault";
 import { Contribute } from "./Contribute";
 import { Logo } from "./Logo";
+import { PortalLink } from "./PortalLink";
 
 /** What the button says while the portal takes its sweet time (one line every 1.6s, the last one stays). */
 const waiting = ["logging into contineo…", "sniffing out your bunks…", "pawing through your classes…", "counting classes, not days…", "almost purring…"];
@@ -21,6 +22,7 @@ export function Login({ onIn }: { onIn: (s: Stored) => void }) {
     return () => clearInterval(id);
   }, [busy]);
   const [err, setErr] = useState<string | null>(null);
+  const [fails, setFails] = useState(0);
   const [older, setOlder] = useState(false); // phones: the two newest posts, the rest on request
 
   async function submit(e: React.FormEvent) {
@@ -40,7 +42,9 @@ export function Login({ onIn }: { onIn: (s: Stored) => void }) {
       saveData(s);
       onIn(s);
     } catch (x) {
-      setErr(errorCopy[x instanceof ApiError ? x.code : "internal"]);
+      const code = x instanceof ApiError ? x.code : "internal";
+      setErr(errorCopy[code]);
+      setFails((n) => countOurFails(n, code));
     } finally {
       setBusy(false);
     }
@@ -125,6 +129,7 @@ export function Login({ onIn }: { onIn: (s: Stored) => void }) {
               {busy && <i aria-hidden className="sweep" />}
             </button>
             <p role="alert" className="mt-3 min-h-5 text-sm text-dead">{err}</p>
+            {err && <PortalLink fails={fails} />}
           </form>
 
           <div className="mt-4 max-w-[56ch] space-y-2 text-[13.5px] text-mut">

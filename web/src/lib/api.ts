@@ -11,12 +11,19 @@ export const errorCopy: Record<ApiErrorCode, string> = {
   bad_input: "that doesn't look like an mce usn + ddmmyyyy birthday. check it.",
   bad_login: "portal said nope. usn or birthday's wrong.",
   too_many_tries: "too many wrong birthdays for that usn. take 15 minutes, then try again.",
-  portal_down: "the portal's down again. classic. try in a bit.",
+  portal_down: "college portal's down, not us. classic. try in a bit.",
+  our_side: "our bad, not the college's. portal's up but we can't reach it rn. try in a bit.",
   portal_changed: "the portal changed its look and we can't read it rn. we're on it.",
   internal: "something broke on our side. try again.",
   network: "you're offline, or we are. try again.",
   portal_blocked: "oops, they're blocking us, please wait until we fix ts",
 };
+
+/** Failures where the portal itself is likely fine, so sending them there helps. */
+const ourFaults: ApiErrorCode[] = ["our_side", "portal_blocked", "portal_changed", "internal"];
+
+/** How many of those have happened in a row, after one more failure. */
+export const countOurFails = (soFar: number, code: ApiErrorCode) => (ourFaults.includes(code) ? soFar + 1 : 0);
 
 /**
  * Logs in and returns the dashboard, plus the extras asked for (left out of the

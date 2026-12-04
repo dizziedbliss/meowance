@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, dobOk, errorCopy, fetchAttendance, sendFeedback, usnOk } from "./api";
+import { ApiError, countOurFails, dobOk, errorCopy, fetchAttendance, sendFeedback, usnOk } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,7 +17,7 @@ describe("fetchAttendance", () => {
     expect(f).toHaveBeenCalledWith("/api/attendance", expect.objectContaining({ method: "POST", body: '{"usn":"4MC00AA000","dob":"15082004"}' }));
   });
   it("maps every server error code to its copy", async () => {
-    for (const code of ["bad_login", "too_many_tries", "portal_down", "portal_blocked", "portal_changed"] as const) {
+    for (const code of ["bad_login", "too_many_tries", "portal_down", "portal_blocked", "portal_changed", "our_side"] as const) {
       reply(502, { error: code });
       expect(await codeOf(fetchAttendance("4MC00AA000", "15082004"))).toBe(code);
       expect(errorCopy[code]).toBeTruthy();
@@ -32,6 +32,15 @@ describe("fetchAttendance", () => {
   it("reports a failed request as network", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     expect(await codeOf(fetchAttendance("4MC00AA000", "15082004"))).toBe("network");
+  });
+});
+
+describe("countOurFails", () => {
+  it("counts our failures in a row and resets on anything that isn't ours", () => {
+    expect(countOurFails(countOurFails(0, "our_side"), "internal")).toBe(2);
+    for (const code of ["portal_down", "bad_login", "too_many_tries", "network", "bad_input"] as const) {
+      expect(countOurFails(3, code)).toBe(0);
+    }
   });
 });
 

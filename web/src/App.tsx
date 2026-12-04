@@ -5,9 +5,10 @@ import { Events } from "./components/Events";
 import { Login } from "./components/Login";
 import { Notes } from "./components/Notes";
 import { Logo } from "./components/Logo";
+import { PortalLink } from "./components/PortalLink";
 import { Scores, type ScoresView } from "./components/Scores";
 import { Timetable } from "./components/Timetable";
-import { ApiError, errorCopy, fetchAttendance } from "./lib/api";
+import { ApiError, countOurFails, errorCopy, fetchAttendance } from "./lib/api";
 import { type Extra, merge, stale, type Stored, wire } from "./lib/cache";
 import { dayMonth } from "./lib/dates";
 import type { Attendance } from "./lib/types";
@@ -34,6 +35,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab | null>(null); // null = the dashboard
   const [syncing, setSyncing] = useState(false);
   const [syncErr, setSyncErr] = useState<string | null>(null);
+  const [syncFails, setSyncFails] = useState(0); // our-fault sync failures in a row, across screens
   const [scoresView, setScoresView] = useState<ScoresView>("now");
   const [open, setOpen] = useState<string | null>(null); // the dashboard course showing its receipts
   const tried = useRef(new Set<Extra>()); // auto-fetched on this view already: a failing page isn't retried in a loop
@@ -63,9 +65,11 @@ export default function App() {
       const s = merge(storeRef.current, a, extras, Date.now());
       saveData(s);
       keep(s);
+      setSyncFails(0);
     } catch (x) {
       if (session.current !== mine) return;
       setSyncErr(x instanceof ApiError ? errorCopy[x.code] : "lost your login. log out and back in to sync.");
+      if (x instanceof ApiError) setSyncFails((n) => countOurFails(n, x.code));
     } finally {
       setSyncing(false);
     }
@@ -103,6 +107,7 @@ export default function App() {
     setOpen(null);
     setScoresView("now");
     setSyncErr(null);
+    setSyncFails(0);
   }
 
   return (
@@ -135,7 +140,12 @@ export default function App() {
                 <span className="sm:hidden">{syncing ? "…" : "sync"}</span>
               </button>
             </div>
-            {syncErr && <p role="alert" className="w-full text-right text-sm text-dead">{syncErr}</p>}
+            {syncErr && (
+              <div className="w-full text-right">
+                <p role="alert" className="text-sm text-dead">{syncErr}</p>
+                <PortalLink fails={syncFails} />
+              </div>
+            )}
           </header>
 
           {tab === "timetable" ? (
